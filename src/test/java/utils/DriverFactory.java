@@ -3,6 +3,8 @@ package utils;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.chrome.ChromeDriver;
 import org.openqa.selenium.chrome.ChromeOptions;
+import org.openqa.selenium.edge.EdgeDriver;
+import org.openqa.selenium.edge.EdgeOptions;
 import org.openqa.selenium.firefox.FirefoxDriver;
 import org.openqa.selenium.firefox.FirefoxOptions;
 import org.openqa.selenium.remote.RemoteWebDriver;
@@ -25,10 +27,33 @@ public class DriverFactory {
     }
 
     private static WebDriver createDriverInstance() {
-        String executionMode = ConfigReader.getProperty("execution.mode").toLowerCase();
-        String browser = ConfigReader.getProperty("browser").toLowerCase();
-        boolean isHeadless = Boolean.parseBoolean(System.getProperty("headless", "false"));
+        // 1. Resolve Browser: CLI -> config.properties -> hardcoded "chrome"
+        String cliBrowser = System.getProperty("browser");
+        String configBrowser = ConfigReader.getProperty("browser");
+        String browser = (cliBrowser != null && !cliBrowser.isBlank())
+                ? cliBrowser
+                : (configBrowser != null && !configBrowser.isBlank() ? configBrowser : "chrome");
+        browser = browser.trim().toLowerCase();
 
+        // 2. Resolve Execution Mode: CLI -> config.properties -> hardcoded "local"
+        String cliMode = System.getProperty("execution.mode");
+        String configMode = ConfigReader.getProperty("execution.mode");
+        String executionMode = (cliMode != null && !cliMode.isBlank())
+                ? cliMode
+                : (configMode != null && !configMode.isBlank() ? configMode : "local");
+        executionMode = executionMode.trim().toLowerCase();
+
+        // 3. Resolve Headless: CLI -> config.properties -> hardcoded false
+        String cliHeadless = System.getProperty("headless");
+        String configHeadless = ConfigReader.getProperty("headless");
+        String headlessStr = (cliHeadless != null && !cliHeadless.isBlank())
+                ? cliHeadless
+                : (configHeadless != null && !configHeadless.isBlank() ? configHeadless : "false");
+        boolean isHeadless = Boolean.parseBoolean(headlessStr.trim());
+
+        System.out.printf("🔧 DriverFactory Resolved -> Browser: [%s] | Mode: [%s] | Headless: [%s]%n",
+                browser, executionMode, isHeadless);
+        
         if ("grid".equals(executionMode)) {
             return createRemoteDriver(browser, isHeadless);
         } else {
@@ -37,13 +62,33 @@ public class DriverFactory {
     }
 
     private static WebDriver createLocalDriver(String browser, boolean isHeadless) {
-        if ("firefox".equals(browser)) {
-            FirefoxOptions options = new FirefoxOptions();
-            if (isHeadless) options.addArguments("-headless");
-            return new FirefoxDriver(options);
-        } else {
-            return new ChromeDriver(getChromeOptions(isHeadless));
+        WebDriver driver;
+        String targetBrowser = (browser != null) ? browser.toLowerCase().trim() : "chrome";
+        switch (targetBrowser) {
+            case "firefox":
+                FirefoxOptions firefoxOptions = new FirefoxOptions();
+                if (isHeadless) {
+                    firefoxOptions.addArguments("-headless");
+                }
+                driver = new FirefoxDriver(firefoxOptions);
+                break;
+
+            case "edge":
+                EdgeOptions edgeOptions = new EdgeOptions();
+                if (isHeadless) {
+                    edgeOptions.addArguments("--headless=new");
+                    edgeOptions.addArguments("--disable-gpu");
+                    edgeOptions.addArguments("--no-sandbox");
+                }
+                driver = new EdgeDriver(edgeOptions);
+                break;
+
+            case "chrome":
+            default:
+                driver = new ChromeDriver(getChromeOptions(isHeadless));
+                break;
         }
+        return driver;
     }
 
     private static WebDriver createRemoteDriver(String browser, boolean isHeadless) {
