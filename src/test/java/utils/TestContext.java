@@ -46,7 +46,7 @@ public class TestContext {
     }
 
     public void setContext(String key, Object value) {
-        scenarioContext.get(key);
+        scenarioContext.put(key,value);
     }
 
     public Object getContext(String key) {
